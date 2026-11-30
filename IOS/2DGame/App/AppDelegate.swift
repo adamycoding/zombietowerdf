@@ -7,6 +7,7 @@
 
 import UIKit
 import FirebaseCore
+import FirebaseCrashlytics
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -16,6 +17,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         FirebaseApp.configure()  // MH2D-32
+        GameplayAnalytics.configure() // MH2D-119/122
+        _ = Crashlytics.crashlytics() // MH2D-123: automatic crash reporting
         return true
     }
 

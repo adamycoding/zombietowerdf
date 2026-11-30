@@ -8,6 +8,9 @@
 
 import SpriteKit
 import UIKit
+#if DEBUG
+import FirebaseCrashlytics
+#endif
 
 final class MainMenuScene: SKScene {
 
@@ -194,28 +197,56 @@ final class MainMenuScene: SKScene {
         button("Back", name: "back", center: CGPoint(x: 60, y: size.height - 40),
                size: CGSize(width: 90, height: 36), color: .systemGray)
         let sound = SoundManager.shared
-        button("Sound effects: \(sound.soundOn ? "ON" : "OFF")", name: "sound",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.70),
-               size: CGSize(width: 300, height: 48), color: sound.soundOn ? .systemGreen : .systemGray)
-        button("Zombie death sound: \(sound.deathSoundOn ? "ON" : "OFF")", name: "death",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.55),
-               size: CGSize(width: 300, height: 48), color: sound.deathSoundOn ? .systemGreen : .systemGray)
-        button("Music: \(sound.musicOn ? "ON" : "OFF")", name: "music",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.40),
-               size: CGSize(width: 300, height: 48), color: sound.musicOn ? .systemGreen : .systemGray)
-        button("Show hitboxes: \(DebugOverlay.showHitboxes ? "ON" : "OFF")", name: "hitboxes",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.25),
-               size: CGSize(width: 300, height: 48), color: DebugOverlay.showHitboxes ? .systemGreen : .systemGray)
+        let analytics = GameplayAnalytics.isEnabled
         let accountText: String
         if AuthManager.shared.isGuest {
             accountText = "Playing as Guest - Sign in"
         } else {
             accountText = "Sign out (\(AuthManager.shared.currentEmail ?? "Signed in"))"
         }
-        button(accountText, name: "signout",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.11),
-               size: CGSize(width: 300, height: 40), color: .systemRed)
+
+        let options: [(String, String, UIColor)] = [
+            ("Sound effects: \(sound.soundOn ? "ON" : "OFF")", "sound", sound.soundOn ? .systemGreen : .systemGray),
+            ("Zombie death sound: \(sound.deathSoundOn ? "ON" : "OFF")", "death", sound.deathSoundOn ? .systemGreen : .systemGray),
+            ("Music: \(sound.musicOn ? "ON" : "OFF")", "music", sound.musicOn ? .systemGreen : .systemGray),
+            ("Show hitboxes: \(DebugOverlay.showHitboxes ? "ON" : "OFF")", "hitboxes", DebugOverlay.showHitboxes ? .systemGreen : .systemGray),
+            ("Gameplay analytics: \(analytics ? "ON" : "OFF")", "analytics", analytics ? .systemGreen : .systemGray),
+            (accountText, "signout", .systemRed)
+        ]
+        #if DEBUG
+        let visibleOptions = options + [("Test crash (debug)", "testCrash", UIColor.systemOrange)]
+        #else
+        let visibleOptions = options
+        #endif
+        let spacing = min(54, (size.height - 85) / CGFloat(visibleOptions.count))
+        let buttonSize = CGSize(width: min(340, size.width - 40), height: min(48, spacing - 6))
+        for (index, option) in visibleOptions.enumerated() {
+            button(option.0, name: option.1,
+                   center: CGPoint(x: size.width / 2, y: size.height - 75 - spacing * (CGFloat(index) + 0.5)),
+                   size: buttonSize, color: option.2)
+        }
     }
+
+    #if DEBUG
+    // MH2D-125: deliberately crash only after a developer confirms the test.
+    private func confirmTestCrash() {
+        guard let controller = view?.window?.rootViewController,
+              controller.presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Test Crash",
+            message: "This will close the app. Reopen it to upload the crash report.",
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Trigger Test Crash", style: .destructive) { [weak self] _ in
+            self?.triggerTestCrash()
+        })
+        controller.present(alert, animated: true)
+    }
+
+    private func triggerTestCrash() {
+        Crashlytics.crashlytics().log("MH2D-125: Deliberate Crashlytics test")
+        fatalError("MH2D-125: Deliberate Crashlytics test")
+    }
+    #endif
 
     private func buildInfo(title text: String, lines: [String]) {
         title(text, y: size.height - 40, fontSize: 30)
@@ -262,6 +293,12 @@ final class MainMenuScene: SKScene {
         case "death": SoundManager.shared.deathSoundOn.toggle()
         case "music": SoundManager.shared.musicOn.toggle()
         case "hitboxes": DebugOverlay.showHitboxes.toggle()
+        case "analytics": GameplayAnalytics.setEnabled(!GameplayAnalytics.isEnabled)
+        #if DEBUG
+        case "testCrash":
+            confirmTestCrash()
+            return
+        #endif
         case "signout":
             page = .main
             onSignOutRequested?()

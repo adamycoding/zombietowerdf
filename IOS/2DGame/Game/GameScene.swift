@@ -198,6 +198,7 @@ final class GameScene: SKScene {
         }
 
         zombieManager.onAllWavesCompleted = { [weak self] in
+            self?.logGameplayEvent(.runEnd, outcome: "win")
             self?.showVictory()
         }
         zombieManager.onWaveCompleted = { [weak self] _ in
@@ -213,6 +214,8 @@ final class GameScene: SKScene {
             checkpointToRestore = nil
         } else {
             saveCheckpoint()
+            logGameplayEvent(.runStart)
+            logGameplayEvent(.waveReached)
         }
         // First zombie now comes from tick()'s spawn timer, which waits for a valid path.
     }
@@ -558,9 +561,11 @@ final class GameScene: SKScene {
 
     /// Pay for and apply the selected tower's next upgrade.
     private func upgradeSelectedTower(path: Int) {
-        guard let cost = towerManager.upgradeCost(path: path), wallet.canAfford(cost) else { return }
+        guard let type = towerManager.selected?.type,
+              let cost = towerManager.upgradeCost(path: path), wallet.canAfford(cost) else { return }
         guard towerManager.upgradeSelected(path: path) else { return }
         wallet.spend(cost)
+        logGameplayEvent(.towerUpgraded, tower: type)
         saveCheckpoint()
         SoundManager.shared.play(.upgrade)
         refreshTowerPanel()         // show the new tier right away
@@ -917,6 +922,7 @@ final class GameScene: SKScene {
 
         // Pay, leave placement mode, and refresh the panel (money, card states).
         wallet.spend(type.cost)
+        logGameplayEvent(.towerPlaced, tower: type)
         saveCheckpoint()
         SoundManager.shared.play(.place)
         towerSelection.cancel()
@@ -925,11 +931,20 @@ final class GameScene: SKScene {
 
     /// Remove the selected tower, refund part of its cost, free its spot.
     private func sellSelectedTower() {
-        guard let refund = towerManager.sellSelected() else { return }
+        guard let type = towerManager.selected?.type,
+              let refund = towerManager.sellSelected() else { return }
         wallet.add(refund)
+        logGameplayEvent(.towerSold, tower: type)
         saveCheckpoint()
         SoundManager.shared.play(.sell)
         refreshTowerPanel()         // back to the tower cards right away
+    }
+
+    // MH2D-120/121: each event uses the current wave and post-action wallet balance.
+    private func logGameplayEvent(_ event: GameplayAnalytics.Event,
+                                  tower: TowerType? = nil, outcome: String? = nil) {
+        GameplayAnalytics.log(event, map: map, wave: zombieManager.currentWave,
+                              money: wallet.money, tower: tower, outcome: outcome)
     }
 
     // MARK: - MH2D-36: Fixed-timestep update loop
@@ -1001,7 +1016,11 @@ final class GameScene: SKScene {
         tickCount += 1
         updateDebugStats()
         let wavesBefore = runStats.wavesSurvived
+        let waveBefore = zombieManager.currentWave
         zombieManager.checkWaveCompletion()
+        if zombieManager.currentWave != waveBefore {
+            logGameplayEvent(.waveReached)
+        }
         if runStats.wavesSurvived != wavesBefore { saveCheckpoint() }
         updateWaveLabel()
     }
@@ -1049,6 +1068,8 @@ final class GameScene: SKScene {
         victoryOverlay = nil
         isWinScreenUp = false
         zombieManager.continueAfterVictory()
+        logGameplayEvent(.runStart)
+        logGameplayEvent(.waveReached)
         saveCheckpoint()
         updateWaveLabel()
         refreshTowerPanel() // also resets the drag preview
@@ -1060,6 +1081,7 @@ final class GameScene: SKScene {
     private func triggerGameOver() {
         guard !isGameOver else { return }
         isGameOver = true
+        logGameplayEvent(.runEnd, outcome: "lose")
         onSaveRequested?(SavedRun(checkpoint: nil))
         SoundManager.shared.play(.gameOver)
         // Drop any tower the player is dragging so releasing it can't build or charge.
