@@ -90,6 +90,7 @@ struct MapDefinition {
         case hard = "Hard"
     }
 
+    let saveID: String
     let name: String
     let difficulty: Difficulty
     let blurb: String
@@ -120,6 +121,7 @@ struct MapDefinition {
     // MARK: The maps
 
     static let switchback = MapDefinition(
+        saveID: "winding-creek",
         name: "Winding Creek",
         difficulty: .beginner,
         blurb: "One long, lazy, curving road. Lots of time to shoot.",
@@ -136,6 +138,7 @@ struct MapDefinition {
     )
 
     static let meadowRun = MapDefinition(
+        saveID: "meadow-run",
         name: "Meadow Run",
         difficulty: .intermediate,
         blurb: "A small, tight map. Zombies are on you fast.",
@@ -151,6 +154,7 @@ struct MapDefinition {
     )
 
     static let crossroads = MapDefinition(
+        saveID: "crossroads",
         name: "X Marks the Spot",
         difficulty: .intermediate,
         blurb: "Two curving roads cross in the middle, then meet at the base.",
@@ -169,6 +173,7 @@ struct MapDefinition {
     )
 
     static let bullseye = MapDefinition(
+        saveID: "bullseye",
         name: "Bullseye",
         difficulty: .hard,
         blurb: "A huge spiral that winds in to the middle.",
@@ -187,6 +192,7 @@ struct MapDefinition {
     )
 
     static let threeRivers = MapDefinition(
+        saveID: "three-rivers",
         name: "Three Rivers",
         difficulty: .hard,
         blurb: "Three winding roads from three sides meet near the base.",
@@ -206,6 +212,7 @@ struct MapDefinition {
     )
 
     static let gauntlet = MapDefinition(
+        saveID: "gauntlet",
         name: "Gauntlet",
         difficulty: .hard,
         blurb: "Four winding roads of different lengths all lead to the base in the middle.",

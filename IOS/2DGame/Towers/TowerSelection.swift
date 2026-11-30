@@ -8,7 +8,7 @@
 // Sample tower catalog. Replace these values with your team's agreed towers.
 // This file contains game rules, not drawing code.
 
-enum TowerType: String, CaseIterable {
+enum TowerType: String, CaseIterable, Codable {
     case soldier, gunner, sniper, grenadier, flamethrower, tesla, trapper, ice
 
     var displayName: String {

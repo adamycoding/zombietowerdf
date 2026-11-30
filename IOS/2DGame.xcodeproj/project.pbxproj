@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A604681D31FF4C56873139C1 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = A604681D31FF4C56873139C2 /* FirebaseFirestore */; };
 		E5E0220430AAAB600089E0A0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = E5E0220330AAAB600089E0A0 /* FirebaseAuth */; };
 		E5E0220B30AAB0F30089E0A0 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = E5E0220A30AAB0F30089E0A0 /* GoogleSignIn */; };
 		E5E0220D30AAB0F30089E0A0 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = E5E0220C30AAB0F30089E0A0 /* GoogleSignInSwift */; };
@@ -43,6 +44,7 @@
 			files = (
 				E5E0220D30AAB0F30089E0A0 /* GoogleSignInSwift in Frameworks */,
 				E5E0220430AAAB600089E0A0 /* FirebaseAuth in Frameworks */,
+				A604681D31FF4C56873139C1 /* FirebaseFirestore in Frameworks */,
 				E5E0220B30AAB0F30089E0A0 /* GoogleSignIn in Frameworks */,
 			);
 		};
@@ -84,6 +86,7 @@
 			name = 2DGame;
 			packageProductDependencies = (
 				E5E0220330AAAB600089E0A0 /* FirebaseAuth */,
+				A604681D31FF4C56873139C2 /* FirebaseFirestore */,
 				E5E0220A30AAB0F30089E0A0 /* GoogleSignIn */,
 				E5E0220C30AAB0F30089E0A0 /* GoogleSignInSwift */,
 			);
@@ -372,6 +375,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A604681D31FF4C56873139C2 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E5E0220230AAAB600089E0A0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
 		E5E0220330AAAB600089E0A0 /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E5E0220230AAAB600089E0A0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;

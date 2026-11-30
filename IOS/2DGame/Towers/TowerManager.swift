@@ -12,7 +12,7 @@ import UIKit
 final class TowerManager {
 
     /// Which zombie a tower picks when several are in range.
-    enum TargetPriority: String, CaseIterable {
+    enum TargetPriority: String, CaseIterable, Codable {
         case close = "Close"   // nearest to the tower
         case far = "Far"       // furthest from the tower (still in range)
         case front = "Front"   // furthest along the road (closest to the base)
@@ -188,6 +188,19 @@ final class TowerManager {
     func place(_ type: TowerType, at point: CGPoint) -> Bool {
         guard isValidPlacement(at: point, type: type) else { return false }
 
+        addTower(type, at: point)
+        return true
+    }
+
+    func restoreTower(_ tower: GameCheckpoint.Tower, at point: CGPoint) {
+        addTower(tower.type, at: point)
+        let index = placed.count - 1
+        placed[index].levels = tower.levels
+        placed[index].priority = tower.priority
+        showTierPips(on: placed[index])
+    }
+
+    private func addTower(_ type: TowerType, at point: CGPoint) {
         let node = SKNode()
         node.name = "tower"
         node.position = point
@@ -214,7 +227,6 @@ final class TowerManager {
 
         world.addChild(node)
         placed.append(PlacedTower(type: type, node: node))
-        return true
     }
 
     // MARK: Selling / selecting

@@ -32,6 +32,8 @@ final class GameScene: SKScene {
     /// The player's money (Economy/PlayerWallet.swift). `towerSelection` only
     /// mirrors the total so the panel can show/grey out towers.
     private let wallet = PlayerWallet()
+    var checkpointToRestore: GameCheckpoint?
+    var onSaveRequested: ((SavedRun) -> Void)?
 
     // Sample settings: adjust prices in TowerSelection.swift.
     private(set) var towerSelection = TowerSelectionState(
@@ -206,6 +208,12 @@ final class GameScene: SKScene {
 
         // The green debug stats bar is off. Call setUpDebugStats(in: view) here to bring it back.
         refreshTowerPanel()
+        if let checkpoint = checkpointToRestore {
+            restore(checkpoint)
+            checkpointToRestore = nil
+        } else {
+            saveCheckpoint()
+        }
         // First zombie now comes from tick()'s spawn timer, which waits for a valid path.
     }
     
@@ -553,6 +561,7 @@ final class GameScene: SKScene {
         guard let cost = towerManager.upgradeCost(path: path), wallet.canAfford(cost) else { return }
         guard towerManager.upgradeSelected(path: path) else { return }
         wallet.spend(cost)
+        saveCheckpoint()
         SoundManager.shared.play(.upgrade)
         refreshTowerPanel()         // show the new tier right away
     }
@@ -560,26 +569,70 @@ final class GameScene: SKScene {
     // MARK: - Map
 
     /// Builds (or re-fits) the zombie route in the space left of the tower panel.
-    private func setUpPath() {
-        let bounds = GamePath.Bounds(
+    private var mapBounds: GamePath.Bounds {
+        GamePath.Bounds(
             left: lastSafeArea.left + 40,
             right: towerPanel.position.x - 40,
             bottom: lastSafeArea.bottom + 60,
             top: size.height - lastSafeArea.top - 60
         )
+    }
+
+    private func setUpPath() {
+        let bounds = mapBounds
         // If the route moved, put existing zombies at the same spot along it.
         if let oldLanes = path.rebuild(in: bounds) {
             zombieManager.remapProgress(from: oldLanes)
         }
     }
 
+    // Tile positions are measured relative to the map so a phone and tablet
+    // can rebuild the same layout in their own coordinate systems.
+    private func saveCheckpoint() {
+        guard !isGameOver, !zombieManager.isWaveActive || isWinScreenUp else { return }
+        let bounds = mapBounds
+        let width = bounds.right - bounds.left
+        let height = bounds.top - bounds.bottom
+        guard width > 0, height > 0 else { return }
+        let towers = towerManager.placed.map { tower in
+            GameCheckpoint.Tower(type: tower.type,
+                                 x: (tower.node.position.x - bounds.left) / width,
+                                 y: (tower.node.position.y - bounds.bottom) / height,
+                                 levels: tower.levels, priority: tower.priority)
+        }
+        let checkpoint = GameCheckpoint(mapID: map.saveID, wave: zombieManager.currentWave,
+                                        victory: isWinScreenUp, money: wallet.money,
+                                        health: baseHealth.current,
+                                        unlockedTowers: towerSelection.unlockedTowers, towers: towers)
+        onSaveRequested?(SavedRun(checkpoint: checkpoint))
+    }
+
+    private func restore(_ checkpoint: GameCheckpoint) {
+        let bounds = mapBounds
+        for tower in checkpoint.towers {
+            let point = CGPoint(x: bounds.left + tower.x * (bounds.right - bounds.left),
+                                y: bounds.bottom + tower.y * (bounds.top - bounds.bottom))
+            towerManager.restoreTower(tower, at: point)
+        }
+        wallet.set(checkpoint.money)
+        baseHealth.damage(baseHealth.current - checkpoint.health)
+        towerSelection.updateUnlockedTowers(checkpoint.unlockedTowers)
+        zombieManager.restoreCheckpoint(wave: checkpoint.wave, victory: checkpoint.victory)
+        runStats.restore(wavesSurvived: checkpoint.victory ? checkpoint.wave : checkpoint.wave - 1)
+        if checkpoint.victory { showVictory() }
+        refreshTowerPanel()
+        updateWaveLabel()
+    }
+
     // These are the connection points for a future money/unlock system.
     func updatePlayerMoney(_ amount: Int) {
         wallet.set(amount)
+        saveCheckpoint()
     }
 
     func updateUnlockedTowers(_ towers: [TowerType]) {
         towerSelection.updateUnlockedTowers(towers)
+        saveCheckpoint()
         refreshTowerPanel()
     }
 
@@ -663,6 +716,7 @@ final class GameScene: SKScene {
             return
         }
         if !nextWaveButton.isHidden, nextWaveButton.frame.insetBy(dx: -8, dy: -8).contains(touch.location(in: self)) {
+            saveCheckpoint()
             zombieManager.startWave()
             SoundManager.shared.play(.tap)
             updateWaveLabel()
@@ -690,6 +744,7 @@ final class GameScene: SKScene {
         if point.x >= towerPanel.position.x {
             if let priority = priorityButton, priority.contains(panelPoint) {
                 towerManager.cycleSelectedPriority()
+                saveCheckpoint()
                 SoundManager.shared.play(.tap)
                 refreshTowerPanel()
                 return
@@ -862,6 +917,7 @@ final class GameScene: SKScene {
 
         // Pay, leave placement mode, and refresh the panel (money, card states).
         wallet.spend(type.cost)
+        saveCheckpoint()
         SoundManager.shared.play(.place)
         towerSelection.cancel()
         refreshTowerPanel()
@@ -871,6 +927,7 @@ final class GameScene: SKScene {
     private func sellSelectedTower() {
         guard let refund = towerManager.sellSelected() else { return }
         wallet.add(refund)
+        saveCheckpoint()
         SoundManager.shared.play(.sell)
         refreshTowerPanel()         // back to the tower cards right away
     }
@@ -943,7 +1000,9 @@ final class GameScene: SKScene {
 
         tickCount += 1
         updateDebugStats()
+        let wavesBefore = runStats.wavesSurvived
         zombieManager.checkWaveCompletion()
+        if runStats.wavesSurvived != wavesBefore { saveCheckpoint() }
         updateWaveLabel()
     }
 
@@ -990,6 +1049,7 @@ final class GameScene: SKScene {
         victoryOverlay = nil
         isWinScreenUp = false
         zombieManager.continueAfterVictory()
+        saveCheckpoint()
         updateWaveLabel()
         refreshTowerPanel() // also resets the drag preview
     }
@@ -1000,6 +1060,7 @@ final class GameScene: SKScene {
     private func triggerGameOver() {
         guard !isGameOver else { return }
         isGameOver = true
+        onSaveRequested?(SavedRun(checkpoint: nil))
         SoundManager.shared.play(.gameOver)
         // Drop any tower the player is dragging so releasing it can't build or charge.
         if isDraggingTower {

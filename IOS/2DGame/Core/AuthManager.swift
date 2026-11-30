@@ -27,6 +27,7 @@ final class AuthManager {
 
     /// True for a Firebase account or for a guest.
     var isSignedIn: Bool { Auth.auth().currentUser != nil || isGuest }
+    var currentUserID: String? { Auth.auth().currentUser?.uid }
     var currentEmail: String? { Auth.auth().currentUser?.email }
 
     func continueAsGuest() {
