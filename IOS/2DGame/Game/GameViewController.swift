@@ -77,6 +77,7 @@ class GameViewController: UIViewController {
     /// MH2D-22: the main menu. Play leads to map select, then into a game.
     private func showMainMenu(in skView: SKView) {
         gameScene = nil
+        GlobalUpgrades.shared.reload() // MH2D-19: the player may have changed
         uploadLocalSaves()
         let menu = MainMenuScene(size: skView.bounds.size)
         menu.scaleMode = .resizeFill

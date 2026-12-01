@@ -32,7 +32,7 @@ enum TowerType: String, CaseIterable, Codable {
         case .grenadier: return 250
         case .flamethrower: return 175
         case .tesla: return 350
-        case .trapper: return 125
+        case .trapper: return 175
         case .ice: return 300
         }
     }

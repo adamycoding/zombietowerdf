@@ -20,7 +20,7 @@ final class MainMenuScene: SKScene {
     /// MH2D-32: called when the player taps Sign Out in Settings.
     var onSignOutRequested: (() -> Void)?
 
-    private enum Page { case main, maps, settings, howToPlay, credits }
+    private enum Page { case main, maps, upgrades, settings, howToPlay, credits }
     private var page: Page = .main
     private let content = SKNode()
 
@@ -45,6 +45,7 @@ final class MainMenuScene: SKScene {
         switch page {
         case .main: buildMain()
         case .maps: buildMaps()
+        case .upgrades: buildUpgrades()
         case .settings: buildSettings()
         case .howToPlay:
             buildInfo(title: "How to Play", lines: [
@@ -94,14 +95,64 @@ final class MainMenuScene: SKScene {
     private func buildMain() {
         title("ZOMBIE TOWER DEFENSE", y: size.height * 0.80, fontSize: min(40, size.width / 16))
         let names = [("Play", "play", UIColor.systemGreen),
+                     ("Upgrades", "upgrades", UIColor.systemOrange),
                      ("Settings", "settings", UIColor.systemGray),
                      ("How to Play", "how", UIColor.systemBlue),
                      ("Credits", "credits", UIColor.systemPurple)]
-        let spacing = min(64, size.height * 0.16)
+        let firstY = size.height * 0.62
+        let spacing = min(60, (firstY - 34) / CGFloat(names.count - 1))
         for (i, item) in names.enumerated() {
             button(item.0, name: item.1,
-                   center: CGPoint(x: size.width / 2, y: size.height * 0.58 - CGFloat(i) * spacing),
-                   size: CGSize(width: 240, height: 48), color: item.2)
+                   center: CGPoint(x: size.width / 2, y: firstY - CGFloat(i) * spacing),
+                   size: CGSize(width: 240, height: min(46, spacing - 6)), color: item.2)
+        }
+    }
+
+    // MARK: Global upgrades (MH2D-19)
+
+    private func label(_ text: String, font: String, size fontSize: CGFloat, at point: CGPoint,
+                       align: SKLabelHorizontalAlignmentMode, color: UIColor = .white) {
+        let node = SKLabelNode(fontNamed: font)
+        node.text = text
+        node.fontSize = fontSize
+        node.fontColor = color
+        node.horizontalAlignmentMode = align
+        node.verticalAlignmentMode = .center
+        node.position = point
+        content.addChild(node)
+    }
+
+    private func buildUpgrades() {
+        let upgrades = GlobalUpgrades.shared
+        title("Global Upgrades", y: size.height - 34, fontSize: 28)
+        button("Back", name: "back", center: CGPoint(x: 60, y: size.height - 34),
+               size: CGSize(width: 90, height: 36), color: .systemGray)
+        label("Scrap: \(upgrades.scrap)", font: "AvenirNext-Heavy", size: 20,
+              at: CGPoint(x: size.width - 24, y: size.height - 34), align: .right, color: .systemYellow)
+        label("Earn 5 scrap per wave survived, +100 for a win. Upgrades last forever.",
+              font: "AvenirNext-Medium", size: 13,
+              at: CGPoint(x: size.width / 2, y: size.height - 66), align: .center)
+
+        let kinds = GlobalUpgradeKind.allCases
+        let top = size.height - 110
+        let spacing = min(66, (top - 30) / CGFloat(kinds.count - 1))
+        for (i, kind) in kinds.enumerated() {
+            let y = top - CGFloat(i) * spacing
+            let level = upgrades.level(of: kind)
+            label("\(kind.title)   Lv \(level)/\(GlobalUpgrades.maxLevel)", font: "AvenirNext-Bold", size: 18,
+                  at: CGPoint(x: size.width * 0.07, y: y + 10), align: .left)
+            label(kind.effectText(level: level), font: "AvenirNext-Medium", size: 13,
+                  at: CGPoint(x: size.width * 0.07, y: y - 12), align: .left, color: UIColor(white: 0.92, alpha: 1))
+            if let cost = upgrades.nextCost(of: kind) {
+                button("Buy - \(cost)", name: "buy\(kind.rawValue)",
+                       center: CGPoint(x: size.width * 0.82, y: y),
+                       size: CGSize(width: 150, height: 40),
+                       color: upgrades.canBuy(kind) ? .systemGreen : .systemGray)
+            } else {
+                button("MAX", name: "maxed",
+                       center: CGPoint(x: size.width * 0.82, y: y),
+                       size: CGSize(width: 150, height: 40), color: .systemYellow)
+            }
         }
     }
 
@@ -285,10 +336,11 @@ final class MainMenuScene: SKScene {
         SoundManager.shared.play(.tap)
         switch name {
         case "play": page = .maps
+        case "upgrades": page = .upgrades
         case "settings": page = .settings
         case "how": page = .howToPlay
         case "credits": page = .credits
-        case "back": page = (page == .maps || page == .settings || page == .howToPlay || page == .credits) ? .main : page
+        case "back": page = (page == .maps || page == .upgrades || page == .settings || page == .howToPlay || page == .credits) ? .main : page
         case "sound": SoundManager.shared.soundOn.toggle()
         case "death": SoundManager.shared.deathSoundOn.toggle()
         case "music": SoundManager.shared.musicOn.toggle()
@@ -303,6 +355,10 @@ final class MainMenuScene: SKScene {
             page = .main
             onSignOutRequested?()
         default:
+            if name.hasPrefix("buy"), let raw = Int(name.dropFirst(3)), let kind = GlobalUpgradeKind(rawValue: raw) {
+                if GlobalUpgrades.shared.buy(kind) { SoundManager.shared.play(.upgrade) }
+                break
+            }
             if name.hasPrefix("map"), let index = Int(name.dropFirst(3)), MapDefinition.all.indices.contains(index) {
                 onPlayRequested?(MapDefinition.all[index])
                 return

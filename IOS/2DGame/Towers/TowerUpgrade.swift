@@ -30,7 +30,7 @@ enum TowerUpgrade {
         case .trapper:      return [("Heavy Wire", .special), ("Sharp Barbs", .power), ("Quick Lay", .rate)]
         case .tesla:        return [("Long Arc", .special), ("High Voltage", .power), ("Overcharge", .rate)]
         case .grenadier:    return [("Big Blast", .special), ("Heavy Shell", .power), ("Quick Load", .rate)]
-        case .sniper:       return [("Armor Piercing", .power), ("Rapid Bolt", .rate), ("Marksman", .special)]
+        case .sniper:       return [("Armor Piercing", .power), ("Rapid Bolt", .rate), ("Shrapnel", .special)]
         case .flamethrower: return [("Hotter Flame", .power), ("Long Burn", .reach), ("Quick Burst", .rate)]
         default:            return [("Rapid Fire", .rate), ("Heavy Rounds", .power), ("Long Range", .reach)]
         }
@@ -89,6 +89,10 @@ enum TowerUpgrade {
         for (path, info) in paths(for: type).enumerated() where levels.indices.contains(path) && levels[path] > 0 {
             apply(info.theme, level: levels[path], type: type, to: &spec)
         }
+        // MH2D-19: permanent global upgrades bought between runs.
+        let global = GlobalUpgrades.shared
+        spec.fireInterval *= global.fireIntervalMultiplier
+        if !spec.isGlobalRange { spec.range *= CGFloat(global.rangeMultiplier) }
         return spec
     }
 
@@ -100,7 +104,6 @@ enum TowerUpgrade {
             spec.fireInterval *= pow(0.86, nd) * (capstone ? 0.85 : 1)
         case .power:
             if spec.damage > 0 { spec.damage += (n + 1) / 2 + (capstone ? 2 : 0) }
-            if spec.wireDurability > 0 { spec.wireDurability += 3 * n }
         case .reach:
             if !spec.isGlobalRange { spec.range *= pow(1.08, nf) * (capstone ? 1.1 : 1) }
         case .special:
@@ -116,8 +119,8 @@ enum TowerUpgrade {
             case .grenadier:
                 spec.blastRadius += 10 * nf
             case .sniper:
-                if spec.damage > 0 { spec.damage += n }
-                spec.fireInterval *= pow(0.95, nd)
+                // Shrapnel round: the hit bursts, splashing zombies near the target.
+                spec.blastRadius = 14 + 6 * nf
             default:
                 break
             }
@@ -149,6 +152,7 @@ enum TowerUpgrade {
         } else {
             lines.append(line("Speed", String(format: "%.1f/s", 1 / now.fireInterval)))
         }
+        if type == .sniper { lines.append(line("Splash", now.blastRadius > 0 ? "\(Int(now.blastRadius))" : "None")) }
         if now.wireDurability > 0 { lines.append(line("Wire", "\(now.wireDurability)")) }
         return lines
     }
