@@ -8,6 +8,9 @@
 
 import SpriteKit
 import UIKit
+#if DEBUG
+import FirebaseCrashlytics
+#endif
 
 final class MainMenuScene: SKScene {
 
@@ -17,7 +20,7 @@ final class MainMenuScene: SKScene {
     /// MH2D-32: called when the player taps Sign Out in Settings.
     var onSignOutRequested: (() -> Void)?
 
-    private enum Page { case main, maps, settings, howToPlay, credits }
+    private enum Page { case main, maps, upgrades, settings, howToPlay, credits }
     private var page: Page = .main
     private let content = SKNode()
 
@@ -42,6 +45,7 @@ final class MainMenuScene: SKScene {
         switch page {
         case .main: buildMain()
         case .maps: buildMaps()
+        case .upgrades: buildUpgrades()
         case .settings: buildSettings()
         case .howToPlay:
             buildInfo(title: "How to Play", lines: [
@@ -91,14 +95,64 @@ final class MainMenuScene: SKScene {
     private func buildMain() {
         title("ZOMBIE TOWER DEFENSE", y: size.height * 0.80, fontSize: min(40, size.width / 16))
         let names = [("Play", "play", UIColor.systemGreen),
+                     ("Upgrades", "upgrades", UIColor.systemOrange),
                      ("Settings", "settings", UIColor.systemGray),
                      ("How to Play", "how", UIColor.systemBlue),
                      ("Credits", "credits", UIColor.systemPurple)]
-        let spacing = min(64, size.height * 0.16)
+        let firstY = size.height * 0.62
+        let spacing = min(60, (firstY - 34) / CGFloat(names.count - 1))
         for (i, item) in names.enumerated() {
             button(item.0, name: item.1,
-                   center: CGPoint(x: size.width / 2, y: size.height * 0.58 - CGFloat(i) * spacing),
-                   size: CGSize(width: 240, height: 48), color: item.2)
+                   center: CGPoint(x: size.width / 2, y: firstY - CGFloat(i) * spacing),
+                   size: CGSize(width: 240, height: min(46, spacing - 6)), color: item.2)
+        }
+    }
+
+    // MARK: Global upgrades (MH2D-19)
+
+    private func label(_ text: String, font: String, size fontSize: CGFloat, at point: CGPoint,
+                       align: SKLabelHorizontalAlignmentMode, color: UIColor = .white) {
+        let node = SKLabelNode(fontNamed: font)
+        node.text = text
+        node.fontSize = fontSize
+        node.fontColor = color
+        node.horizontalAlignmentMode = align
+        node.verticalAlignmentMode = .center
+        node.position = point
+        content.addChild(node)
+    }
+
+    private func buildUpgrades() {
+        let upgrades = GlobalUpgrades.shared
+        title("Global Upgrades", y: size.height - 34, fontSize: 28)
+        button("Back", name: "back", center: CGPoint(x: 60, y: size.height - 34),
+               size: CGSize(width: 90, height: 36), color: .systemGray)
+        label("Scrap: \(upgrades.scrap)", font: "AvenirNext-Heavy", size: 20,
+              at: CGPoint(x: size.width - 24, y: size.height - 34), align: .right, color: .systemYellow)
+        label("Earn 5 scrap per wave survived, +100 for a win. Upgrades last forever.",
+              font: "AvenirNext-Medium", size: 13,
+              at: CGPoint(x: size.width / 2, y: size.height - 66), align: .center)
+
+        let kinds = GlobalUpgradeKind.allCases
+        let top = size.height - 110
+        let spacing = min(66, (top - 30) / CGFloat(kinds.count - 1))
+        for (i, kind) in kinds.enumerated() {
+            let y = top - CGFloat(i) * spacing
+            let level = upgrades.level(of: kind)
+            label("\(kind.title)   Lv \(level)/\(GlobalUpgrades.maxLevel)", font: "AvenirNext-Bold", size: 18,
+                  at: CGPoint(x: size.width * 0.07, y: y + 10), align: .left)
+            label(kind.effectText(level: level), font: "AvenirNext-Medium", size: 13,
+                  at: CGPoint(x: size.width * 0.07, y: y - 12), align: .left, color: UIColor(white: 0.92, alpha: 1))
+            if let cost = upgrades.nextCost(of: kind) {
+                button("Buy - \(cost)", name: "buy\(kind.rawValue)",
+                       center: CGPoint(x: size.width * 0.82, y: y),
+                       size: CGSize(width: 150, height: 40),
+                       color: upgrades.canBuy(kind) ? .systemGreen : .systemGray)
+            } else {
+                button("MAX", name: "maxed",
+                       center: CGPoint(x: size.width * 0.82, y: y),
+                       size: CGSize(width: 150, height: 40), color: .systemYellow)
+            }
         }
     }
 
@@ -194,28 +248,56 @@ final class MainMenuScene: SKScene {
         button("Back", name: "back", center: CGPoint(x: 60, y: size.height - 40),
                size: CGSize(width: 90, height: 36), color: .systemGray)
         let sound = SoundManager.shared
-        button("Sound effects: \(sound.soundOn ? "ON" : "OFF")", name: "sound",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.70),
-               size: CGSize(width: 300, height: 48), color: sound.soundOn ? .systemGreen : .systemGray)
-        button("Zombie death sound: \(sound.deathSoundOn ? "ON" : "OFF")", name: "death",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.55),
-               size: CGSize(width: 300, height: 48), color: sound.deathSoundOn ? .systemGreen : .systemGray)
-        button("Music: \(sound.musicOn ? "ON" : "OFF")", name: "music",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.40),
-               size: CGSize(width: 300, height: 48), color: sound.musicOn ? .systemGreen : .systemGray)
-        button("Show hitboxes: \(DebugOverlay.showHitboxes ? "ON" : "OFF")", name: "hitboxes",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.25),
-               size: CGSize(width: 300, height: 48), color: DebugOverlay.showHitboxes ? .systemGreen : .systemGray)
+        let analytics = GameplayAnalytics.isEnabled
         let accountText: String
         if AuthManager.shared.isGuest {
             accountText = "Playing as Guest - Sign in"
         } else {
             accountText = "Sign out (\(AuthManager.shared.currentEmail ?? "Signed in"))"
         }
-        button(accountText, name: "signout",
-               center: CGPoint(x: size.width / 2, y: size.height * 0.11),
-               size: CGSize(width: 300, height: 40), color: .systemRed)
+
+        let options: [(String, String, UIColor)] = [
+            ("Sound effects: \(sound.soundOn ? "ON" : "OFF")", "sound", sound.soundOn ? .systemGreen : .systemGray),
+            ("Zombie death sound: \(sound.deathSoundOn ? "ON" : "OFF")", "death", sound.deathSoundOn ? .systemGreen : .systemGray),
+            ("Music: \(sound.musicOn ? "ON" : "OFF")", "music", sound.musicOn ? .systemGreen : .systemGray),
+            ("Show hitboxes: \(DebugOverlay.showHitboxes ? "ON" : "OFF")", "hitboxes", DebugOverlay.showHitboxes ? .systemGreen : .systemGray),
+            ("Gameplay analytics: \(analytics ? "ON" : "OFF")", "analytics", analytics ? .systemGreen : .systemGray),
+            (accountText, "signout", .systemRed)
+        ]
+        #if DEBUG
+        let visibleOptions = options + [("Test crash (debug)", "testCrash", UIColor.systemOrange)]
+        #else
+        let visibleOptions = options
+        #endif
+        let spacing = min(54, (size.height - 85) / CGFloat(visibleOptions.count))
+        let buttonSize = CGSize(width: min(340, size.width - 40), height: min(48, spacing - 6))
+        for (index, option) in visibleOptions.enumerated() {
+            button(option.0, name: option.1,
+                   center: CGPoint(x: size.width / 2, y: size.height - 75 - spacing * (CGFloat(index) + 0.5)),
+                   size: buttonSize, color: option.2)
+        }
     }
+
+    #if DEBUG
+    // MH2D-125: deliberately crash only after a developer confirms the test.
+    private func confirmTestCrash() {
+        guard let controller = view?.window?.rootViewController,
+              controller.presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Test Crash",
+            message: "This will close the app. Reopen it to upload the crash report.",
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Trigger Test Crash", style: .destructive) { [weak self] _ in
+            self?.triggerTestCrash()
+        })
+        controller.present(alert, animated: true)
+    }
+
+    private func triggerTestCrash() {
+        Crashlytics.crashlytics().log("MH2D-125: Deliberate Crashlytics test")
+        fatalError("MH2D-125: Deliberate Crashlytics test")
+    }
+    #endif
 
     private func buildInfo(title text: String, lines: [String]) {
         title(text, y: size.height - 40, fontSize: 30)
@@ -254,18 +336,29 @@ final class MainMenuScene: SKScene {
         SoundManager.shared.play(.tap)
         switch name {
         case "play": page = .maps
+        case "upgrades": page = .upgrades
         case "settings": page = .settings
         case "how": page = .howToPlay
         case "credits": page = .credits
-        case "back": page = (page == .maps || page == .settings || page == .howToPlay || page == .credits) ? .main : page
+        case "back": page = (page == .maps || page == .upgrades || page == .settings || page == .howToPlay || page == .credits) ? .main : page
         case "sound": SoundManager.shared.soundOn.toggle()
         case "death": SoundManager.shared.deathSoundOn.toggle()
         case "music": SoundManager.shared.musicOn.toggle()
         case "hitboxes": DebugOverlay.showHitboxes.toggle()
+        case "analytics": GameplayAnalytics.setEnabled(!GameplayAnalytics.isEnabled)
+        #if DEBUG
+        case "testCrash":
+            confirmTestCrash()
+            return
+        #endif
         case "signout":
             page = .main
             onSignOutRequested?()
         default:
+            if name.hasPrefix("buy"), let raw = Int(name.dropFirst(3)), let kind = GlobalUpgradeKind(rawValue: raw) {
+                if GlobalUpgrades.shared.buy(kind) { SoundManager.shared.play(.upgrade) }
+                break
+            }
             if name.hasPrefix("map"), let index = Int(name.dropFirst(3)), MapDefinition.all.indices.contains(index) {
                 onPlayRequested?(MapDefinition.all[index])
                 return

@@ -38,9 +38,15 @@ struct ProjectileSpec {
 }
 
 extension TowerType {
-    /// TEMP values: when MH2D-9 (real tower stats/art) lands, replace this
-    /// with each tower's real numbers.
+    /// MH2D-110: the numbers the game uses: the built-in ones below, with any
+    /// valid remote-config values (damage, range, fire rate) laid over them.
     var spec: ProjectileSpec {
+        RemoteBalance.shared.applying(to: defaultSpec, for: self)
+    }
+
+    /// TEMP values: when MH2D-9 (real tower stats/art) lands, replace this
+    /// with each tower's real numbers. These are also the offline fallback.
+    private var defaultSpec: ProjectileSpec {
         switch self {
         case .soldier:
             return ProjectileSpec(radius: 4, speed: 380, color: .systemYellow, range: 80, fireInterval: 0.6, lifetime: 1.2, damage: 1)

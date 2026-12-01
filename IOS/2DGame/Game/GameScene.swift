@@ -32,6 +32,21 @@ final class GameScene: SKScene {
     /// The player's money (Economy/PlayerWallet.swift). `towerSelection` only
     /// mirrors the total so the panel can show/grey out towers.
     private let wallet = PlayerWallet()
+    var checkpointToRestore: GameCheckpoint?
+    /// MH2D-19: scrap already paid for this run (so a win and a later loss don't pay twice).
+    private var scrapAwarded = 0
+    private var hasWon = false
+
+    /// Pays the player scrap for how far this run got. Safe to call more than once.
+    private func awardScrap(victory: Bool) {
+        if victory { hasWon = true }
+        let total = GlobalUpgrades.scrapForRun(waves: runStats.wavesSurvived, victory: hasWon)
+        let extra = total - scrapAwarded
+        guard extra > 0 else { return }
+        scrapAwarded = total
+        GlobalUpgrades.shared.addScrap(extra)
+    }
+    var onSaveRequested: ((SavedRun) -> Void)?
 
     // Sample settings: adjust prices in TowerSelection.swift.
     private(set) var towerSelection = TowerSelectionState(
@@ -76,6 +91,11 @@ final class GameScene: SKScene {
     private let speedButton = SKShapeNode(rectOf: CGSize(width: 52, height: 32), cornerRadius: 8)
     private let speedLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private var gameSpeed: Double = 1
+    // MH2D-31: the selected tower's insta-ability button (bottom-left of the map).
+    private let abilityButton = SKShapeNode(rectOf: CGSize(width: 200, height: 46), cornerRadius: 10)
+    private let abilityTitle = SKLabelNode(fontNamed: "AvenirNext-Bold")
+    private let abilityStatus = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
+    private let abilityBar = SKSpriteNode(color: .white, size: CGSize(width: 184, height: 4))
     private var pauseOverlay: PauseOverlay?
     private var isPauseMenuUp: Bool { pauseOverlay != nil }
     private var isWinScreenUp = false               // all waves cleared; waiting for Continue / Main Menu
@@ -196,16 +216,27 @@ final class GameScene: SKScene {
         }
 
         zombieManager.onAllWavesCompleted = { [weak self] in
+            self?.logGameplayEvent(.runEnd, outcome: "win")
             self?.showVictory()
         }
         zombieManager.onWaveCompleted = { [weak self] _ in
             self?.runStats.recordWaveSurvived()
-            self?.wallet.add(50)
+            self?.awardScrap(victory: false)
+            self?.wallet.add(50 + GlobalUpgrades.shared.waveBonus)
             SoundManager.shared.play(.wave)
         }
 
         // The green debug stats bar is off. Call setUpDebugStats(in: view) here to bring it back.
         refreshTowerPanel()
+        if let checkpoint = checkpointToRestore {
+            restore(checkpoint)
+            checkpointToRestore = nil
+        } else {
+            wallet.add(GlobalUpgrades.shared.startingCashBonus) // MH2D-19
+            saveCheckpoint()
+            logGameplayEvent(.runStart)
+            logGameplayEvent(.waveReached)
+        }
         // First zombie now comes from tick()'s spawn timer, which waits for a valid path.
     }
     
@@ -231,13 +262,17 @@ final class GameScene: SKScene {
         refreshTowerPanel()
     }
 
-    private func makeLabel(_ text: String, size: CGFloat = 14) -> SKLabelNode {
+    /// `maxWidth`: shrinks the text just enough to stay inside its box.
+    private func makeLabel(_ text: String, size: CGFloat = 14, maxWidth: CGFloat? = nil) -> SKLabelNode {
         let label = SKLabelNode(fontNamed: "AvenirNext-DemiBold")
         label.text = text
         label.fontSize = size
         label.fontColor = .white
         label.verticalAlignmentMode = .center
         label.zPosition = 1
+        if let maxWidth, label.frame.width > maxWidth {
+            label.fontSize = size * maxWidth / label.frame.width
+        }
         return label
     }
 
@@ -269,7 +304,7 @@ final class GameScene: SKScene {
         // bottom-left corner); the map gets whatever space is left over.
         let towers = towerSelection.unlockedTowers
         let columns = 1
-        let panelInnerWidth: CGFloat = 112   // narrow, so the map gets the room
+        let panelInnerWidth: CGFloat = 152   // wide enough that every label fits its box
         let panelWidth = panelInnerWidth + lastSafeArea.right
         let panelLeftEdge = size.width - panelWidth
         let gap: CGFloat = 8
@@ -324,6 +359,32 @@ final class GameScene: SKScene {
             addChild(speedButton)
             updateSpeedButton()
         }
+
+        abilityButton.position = CGPoint(x: lastSafeArea.left + 12 + 100, y: lastSafeArea.bottom + 12 + 23)
+        if abilityButton.parent == nil {
+            abilityButton.strokeColor = .white
+            abilityButton.lineWidth = 2
+            abilityButton.zPosition = Layer.hud.rawValue
+            abilityTitle.fontSize = 14
+            abilityTitle.fontColor = .white
+            abilityTitle.verticalAlignmentMode = .center
+            abilityTitle.horizontalAlignmentMode = .center
+            abilityTitle.position = CGPoint(x: 0, y: 8)
+            abilityStatus.fontSize = 11
+            abilityStatus.fontColor = UIColor(white: 0.9, alpha: 1)
+            abilityStatus.verticalAlignmentMode = .center
+            abilityStatus.horizontalAlignmentMode = .center
+            abilityStatus.position = CGPoint(x: 0, y: -7)
+            abilityBar.anchorPoint = CGPoint(x: 0, y: 0.5)
+            abilityBar.position = CGPoint(x: -92, y: -18)
+            abilityBar.color = .systemYellow
+            abilityButton.addChild(abilityTitle)
+            abilityButton.addChild(abilityStatus)
+            abilityButton.addChild(abilityBar)
+            abilityButton.isHidden = true
+            addChild(abilityButton)
+        }
+        updateAbilityButton()
 
         // Tell the tower system where towers may be placed (left of the panel).
         towerManager.playfield = TowerManager.Playfield(
@@ -396,16 +457,16 @@ final class GameScene: SKScene {
                 y: panelTop - headerHeight - cardHeight / 2 - CGFloat(index / columns) * (cardHeight + gap)
             )
             // Compact card: name on top, icon + price in the middle, status below.
-            let name = makeLabel(tower.displayName, size: 12)
+            let name = makeLabel(tower.displayName, size: 13, maxWidth: cardWidth - 12)
             name.position = CGPoint(x: 0, y: cardHeight / 2 - 13)
             card.addChild(name)
             let icon = tower.makeIcon(enabled: enabled)
             icon.position = CGPoint(x: -cardWidth / 2 + 24, y: -2)
             card.addChild(icon)
-            let price = makeLabel("$\(tower.cost)", size: 14)
+            let price = makeLabel("$\(tower.cost)", size: 15, maxWidth: cardWidth * 0.5)
             price.position = CGPoint(x: cardWidth * 0.18, y: -2)
             card.addChild(price)
-            let status = makeLabel(enabled ? (selected ? "Selected" : "Select") : "Need $\(tower.cost - towerSelection.money)", size: 10)
+            let status = makeLabel(enabled ? (selected ? "Selected" : "Select") : "Need $\(tower.cost - towerSelection.money)", size: 11, maxWidth: cardWidth - 12)
             status.position = CGPoint(x: 0, y: -cardHeight / 2 + 9)
             card.addChild(status)
             if !enabled { needLabels.append((tower, status)) }
@@ -462,13 +523,13 @@ final class GameScene: SKScene {
 
         var y = panelTop - 12
 
-        let name = makeLabel(tower.type.displayName, size: 14)
+        let name = makeLabel(tower.type.displayName, size: 15, maxWidth: width - 12)
         name.position = CGPoint(x: centerX, y: y - 6)
         towerPanel.addChild(name)
         y -= 22
 
         let levelsText = tower.levels.map(String.init).joined(separator: " · ")
-        let tierLabel = makeLabel("Paths  \(levelsText)", size: 11)
+        let tierLabel = makeLabel("Paths  \(levelsText)", size: 12, maxWidth: width - 12)
         tierLabel.fontColor = UIColor(white: 0.75, alpha: 1)
         tierLabel.position = CGPoint(x: centerX, y: y - 4)
         towerPanel.addChild(tierLabel)
@@ -476,16 +537,16 @@ final class GameScene: SKScene {
 
         // Current -> next stats.
         for line in TowerUpgrade.statLines(for: tower.type, levels: tower.levels) {
-            let title = makeLabel(line.name, size: 10)
+            let title = makeLabel(line.name, size: 11, maxWidth: width - 12)
             title.fontColor = UIColor(white: 0.65, alpha: 1)
             title.position = CGPoint(x: centerX, y: y - 5)
             towerPanel.addChild(title)
             let value: SKLabelNode
             if let next = line.next {
-                value = makeLabel("\(line.current) → \(next)", size: 13)
+                value = makeLabel("\(line.current) → \(next)", size: 14, maxWidth: width - 12)
                 value.fontColor = .systemGreen
             } else {
-                value = makeLabel(line.current, size: 13)
+                value = makeLabel(line.current, size: 14, maxWidth: width - 12)
             }
             value.position = CGPoint(x: centerX, y: y - 20)
             towerPanel.addChild(value)
@@ -500,7 +561,7 @@ final class GameScene: SKScene {
             let priorityButton = SKSpriteNode(color: UIColor(white: 0.3, alpha: 1),
                                               size: CGSize(width: width - 16, height: priorityHeight))
             priorityButton.position = CGPoint(x: centerX, y: y - priorityHeight / 2)
-            priorityButton.addChild(makeLabel("Target: \(tower.priority.rawValue)", size: 12))
+            priorityButton.addChild(makeLabel("Target: \(tower.priority.rawValue)", size: 13, maxWidth: width - 28))
             towerPanel.addChild(priorityButton)
             self.priorityButton = priorityButton
             y -= priorityHeight + 8
@@ -525,11 +586,11 @@ final class GameScene: SKScene {
             }
             let button = SKSpriteNode(color: color, size: CGSize(width: width - 16, height: pathHeight))
             button.position = CGPoint(x: centerX, y: y - pathHeight / 2)
-            let top = makeLabel("\(TowerUpgrade.pathName(for: tower.type, path: path))  Lv \(level)/\(TowerUpgrade.maxLevel)", size: 9)
+            let top = makeLabel("\(TowerUpgrade.pathName(for: tower.type, path: path))  Lv \(level)/\(TowerUpgrade.maxLevel)", size: 11, maxWidth: width - 28)
             top.fontColor = UIColor(white: 0.9, alpha: 1)
             top.position = CGPoint(x: 0, y: 7)
             button.addChild(top)
-            let bottom = makeLabel(title, size: 11)
+            let bottom = makeLabel(title, size: 12, maxWidth: width - 28)
             bottom.position = CGPoint(x: 0, y: -10)
             if level >= TowerUpgrade.maxLevel { bottom.fontColor = .systemYellow }
             button.addChild(bottom)
@@ -550,9 +611,12 @@ final class GameScene: SKScene {
 
     /// Pay for and apply the selected tower's next upgrade.
     private func upgradeSelectedTower(path: Int) {
-        guard let cost = towerManager.upgradeCost(path: path), wallet.canAfford(cost) else { return }
+        guard let type = towerManager.selected?.type,
+              let cost = towerManager.upgradeCost(path: path), wallet.canAfford(cost) else { return }
         guard towerManager.upgradeSelected(path: path) else { return }
         wallet.spend(cost)
+        logGameplayEvent(.towerUpgraded, tower: type)
+        saveCheckpoint()
         SoundManager.shared.play(.upgrade)
         refreshTowerPanel()         // show the new tier right away
     }
@@ -560,26 +624,73 @@ final class GameScene: SKScene {
     // MARK: - Map
 
     /// Builds (or re-fits) the zombie route in the space left of the tower panel.
-    private func setUpPath() {
-        let bounds = GamePath.Bounds(
+    private var mapBounds: GamePath.Bounds {
+        GamePath.Bounds(
             left: lastSafeArea.left + 40,
             right: towerPanel.position.x - 40,
             bottom: lastSafeArea.bottom + 60,
             top: size.height - lastSafeArea.top - 60
         )
+    }
+
+    private func setUpPath() {
+        let bounds = mapBounds
         // If the route moved, put existing zombies at the same spot along it.
         if let oldLanes = path.rebuild(in: bounds) {
             zombieManager.remapProgress(from: oldLanes)
         }
     }
 
+    // Tile positions are measured relative to the map so a phone and tablet
+    // can rebuild the same layout in their own coordinate systems.
+    private func saveCheckpoint() {
+        guard !isGameOver, !zombieManager.isWaveActive || isWinScreenUp else { return }
+        let bounds = mapBounds
+        let width = bounds.right - bounds.left
+        let height = bounds.top - bounds.bottom
+        guard width > 0, height > 0 else { return }
+        let towers = towerManager.placed.map { tower in
+            GameCheckpoint.Tower(type: tower.type,
+                                 x: (tower.node.position.x - bounds.left) / width,
+                                 y: (tower.node.position.y - bounds.bottom) / height,
+                                 levels: tower.levels, priority: tower.priority)
+        }
+        let checkpoint = GameCheckpoint(mapID: map.saveID, wave: zombieManager.currentWave,
+                                        victory: isWinScreenUp, money: wallet.money,
+                                        health: baseHealth.current,
+                                        unlockedTowers: towerSelection.unlockedTowers, towers: towers)
+        onSaveRequested?(SavedRun(checkpoint: checkpoint))
+    }
+
+    private func restore(_ checkpoint: GameCheckpoint) {
+        let bounds = mapBounds
+        for tower in checkpoint.towers {
+            let point = CGPoint(x: bounds.left + tower.x * (bounds.right - bounds.left),
+                                y: bounds.bottom + tower.y * (bounds.top - bounds.bottom))
+            towerManager.restoreTower(tower, at: point)
+        }
+        wallet.set(checkpoint.money)
+        baseHealth.damage(baseHealth.current - checkpoint.health)
+        towerSelection.updateUnlockedTowers(checkpoint.unlockedTowers)
+        zombieManager.restoreCheckpoint(wave: checkpoint.wave, victory: checkpoint.victory)
+        runStats.restore(wavesSurvived: checkpoint.victory ? checkpoint.wave : checkpoint.wave - 1)
+        // Everything up to the saved wave was already paid out.
+        scrapAwarded = GlobalUpgrades.scrapForRun(waves: runStats.wavesSurvived, victory: checkpoint.victory)
+        hasWon = checkpoint.victory
+        if checkpoint.victory { showVictory() }
+        refreshTowerPanel()
+        updateWaveLabel()
+    }
+
     // These are the connection points for a future money/unlock system.
     func updatePlayerMoney(_ amount: Int) {
         wallet.set(amount)
+        saveCheckpoint()
     }
 
     func updateUnlockedTowers(_ towers: [TowerType]) {
         towerSelection.updateUnlockedTowers(towers)
+        saveCheckpoint()
         refreshTowerPanel()
     }
 
@@ -663,6 +774,7 @@ final class GameScene: SKScene {
             return
         }
         if !nextWaveButton.isHidden, nextWaveButton.frame.insetBy(dx: -8, dy: -8).contains(touch.location(in: self)) {
+            saveCheckpoint()
             zombieManager.startWave()
             SoundManager.shared.play(.tap)
             updateWaveLabel()
@@ -680,6 +792,10 @@ final class GameScene: SKScene {
             setPaused(true)
             return
         }
+        if !abilityButton.isHidden, abilityButton.frame.insetBy(dx: -6, dy: -6).contains(touch.location(in: self)) {
+            useSelectedAbility()   // MH2D-31
+            return
+        }
         let point = touch.location(in: self)
         let panelPoint = touch.location(in: towerPanel)
         isDraggingTower = false
@@ -690,6 +806,7 @@ final class GameScene: SKScene {
         if point.x >= towerPanel.position.x {
             if let priority = priorityButton, priority.contains(panelPoint) {
                 towerManager.cycleSelectedPriority()
+                saveCheckpoint()
                 SoundManager.shared.play(.tap)
                 refreshTowerPanel()
                 return
@@ -862,17 +979,69 @@ final class GameScene: SKScene {
 
         // Pay, leave placement mode, and refresh the panel (money, card states).
         wallet.spend(type.cost)
+        logGameplayEvent(.towerPlaced, tower: type)
+        saveCheckpoint()
         SoundManager.shared.play(.place)
         towerSelection.cancel()
         refreshTowerPanel()
     }
 
     /// Remove the selected tower, refund part of its cost, free its spot.
+    /// MH2D-31: shows or hides the ability button and keeps its cooldown readout current.
+    private func updateAbilityButton() {
+        guard let tower = towerManager.selected, let ability = TowerManager.ability(for: tower.type),
+              !isGameOver, !isWinScreenUp, !isPauseMenuUp else {
+            abilityButton.isHidden = true
+            return
+        }
+        abilityButton.isHidden = false
+        abilityTitle.text = "\(ability.name)  $\(ability.cost)"
+        let cooldown = towerManager.abilityCooldown(of: tower)
+        var ready = false
+        if cooldown > 0 {
+            abilityStatus.text = "Recharging \(Int(cooldown.rounded(.up)))s"
+        } else if !zombieManager.isWaveActive {
+            abilityStatus.text = "Only during a wave"
+        } else if !wallet.canAfford(ability.cost) {
+            abilityStatus.text = "Need $\(ability.cost - wallet.money)"
+        } else {
+            abilityStatus.text = ability.blurb
+            ready = true
+        }
+        abilityButton.fillColor = ready ? SKColor.systemPurple.withAlphaComponent(0.95)
+                                        : SKColor(white: 0.15, alpha: 0.9)
+        // The bar fills as the ability recharges and is full when ready.
+        abilityBar.xScale = CGFloat(max(0, min(1, 1 - cooldown / ability.cooldown)))
+        abilityBar.color = ready ? .systemGreen : .systemYellow
+    }
+
+    /// MH2D-31: pay for and fire the selected tower's ability.
+    private func useSelectedAbility() {
+        guard let tower = towerManager.selected, let ability = TowerManager.ability(for: tower.type),
+              wallet.canAfford(ability.cost), towerManager.useAbilityOnSelected() else {
+            SoundManager.shared.play(.tap)
+            return
+        }
+        wallet.spend(ability.cost)
+        SoundManager.shared.play(.upgrade)
+        updateAbilityButton()
+    }
+
     private func sellSelectedTower() {
-        guard let refund = towerManager.sellSelected() else { return }
+        guard let type = towerManager.selected?.type,
+              let refund = towerManager.sellSelected() else { return }
         wallet.add(refund)
+        logGameplayEvent(.towerSold, tower: type)
+        saveCheckpoint()
         SoundManager.shared.play(.sell)
         refreshTowerPanel()         // back to the tower cards right away
+    }
+
+    // MH2D-120/121: each event uses the current wave and post-action wallet balance.
+    private func logGameplayEvent(_ event: GameplayAnalytics.Event,
+                                  tower: TowerType? = nil, outcome: String? = nil) {
+        GameplayAnalytics.log(event, map: map, wave: zombieManager.currentWave,
+                              money: wallet.money, tower: tower, outcome: outcome)
     }
 
     // MARK: - MH2D-36: Fixed-timestep update loop
@@ -943,8 +1112,18 @@ final class GameScene: SKScene {
 
         tickCount += 1
         updateDebugStats()
+        let wavesBefore = runStats.wavesSurvived
+        let waveBefore = zombieManager.currentWave
         zombieManager.checkWaveCompletion()
+        if zombieManager.currentWave != waveBefore {
+            logGameplayEvent(.waveReached)
+        }
+        if runStats.wavesSurvived != wavesBefore {
+            awardScrap(victory: false)   // pay out as waves are survived, so quitting mid-run still earns scrap
+            saveCheckpoint()
+        }
         updateWaveLabel()
+        updateAbilityButton()
     }
 
     /// "Wave 12/40", or just "Wave 41" once the player has continued past the last wave.
@@ -966,6 +1145,7 @@ final class GameScene: SKScene {
     private func showVictory() {
         guard !isGameOver, !isWinScreenUp else { return }
         isWinScreenUp = true
+        awardScrap(victory: true)
         SoundManager.shared.play(.win)
         // Drop any tower the player is dragging so it can't build or charge.
         if isDraggingTower {
@@ -990,6 +1170,9 @@ final class GameScene: SKScene {
         victoryOverlay = nil
         isWinScreenUp = false
         zombieManager.continueAfterVictory()
+        logGameplayEvent(.runStart)
+        logGameplayEvent(.waveReached)
+        saveCheckpoint()
         updateWaveLabel()
         refreshTowerPanel() // also resets the drag preview
     }
@@ -1000,6 +1183,9 @@ final class GameScene: SKScene {
     private func triggerGameOver() {
         guard !isGameOver else { return }
         isGameOver = true
+        awardScrap(victory: false)
+        logGameplayEvent(.runEnd, outcome: "lose")
+        onSaveRequested?(SavedRun(checkpoint: nil))
         SoundManager.shared.play(.gameOver)
         // Drop any tower the player is dragging so releasing it can't build or charge.
         if isDraggingTower {

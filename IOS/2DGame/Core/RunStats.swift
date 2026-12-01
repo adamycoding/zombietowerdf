@@ -14,5 +14,7 @@ final class RunStats {
 
     func recordWaveSurvived() { wavesSurvived += 1 }
 
+    func restore(wavesSurvived: Int) { self.wavesSurvived = wavesSurvived }
+
     func reset() { wavesSurvived = 0 }
 }

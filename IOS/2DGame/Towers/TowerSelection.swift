@@ -8,7 +8,7 @@
 // Sample tower catalog. Replace these values with your team's agreed towers.
 // This file contains game rules, not drawing code.
 
-enum TowerType: String, CaseIterable {
+enum TowerType: String, CaseIterable, Codable {
     case soldier, gunner, sniper, grenadier, flamethrower, tesla, trapper, ice
 
     var displayName: String {
@@ -24,7 +24,12 @@ enum TowerType: String, CaseIterable {
         }
     }
 
+    /// MH2D-110: remote config can override the built-in price (see defaultCost).
     var cost: Int {
+        RemoteBalance.shared.towerValue(self, "cost").map { Int($0) } ?? defaultCost
+    }
+
+    private var defaultCost: Int {
         switch self {
         case .soldier: return 100
         case .gunner: return 150
@@ -32,7 +37,7 @@ enum TowerType: String, CaseIterable {
         case .grenadier: return 250
         case .flamethrower: return 175
         case .tesla: return 350
-        case .trapper: return 125
+        case .trapper: return 175
         case .ice: return 300
         }
     }

@@ -12,7 +12,7 @@ import UIKit
 final class TowerManager {
 
     /// Which zombie a tower picks when several are in range.
-    enum TargetPriority: String, CaseIterable {
+    enum TargetPriority: String, CaseIterable, Codable {
         case close = "Close"   // nearest to the tower
         case far = "Far"       // furthest from the tower (still in range)
         case front = "Front"   // furthest along the road (closest to the base)
@@ -61,6 +61,8 @@ final class TowerManager {
     var playfield = Playfield()
 
     private var fireTimers: [ObjectIdentifier: TimeInterval] = [:]
+    /// MH2D-31: seconds left before each tower's active ability can be used again.
+    private var abilityCooldowns: [ObjectIdentifier: TimeInterval] = [:]
     /// Which way each tower last aimed (a unit vector), used for gun recoil.
     private var aimDirections: [ObjectIdentifier: CGVector] = [:]
 
@@ -76,8 +78,7 @@ final class TowerManager {
         var touching: Set<ObjectIdentifier> = []
     }
     private var wires: [Wire] = []
-    static let wiresPerTower = 3
-    static let wireSpacing: CGFloat = 30   // min gap between two patches
+    static let wiresPerTower = 10   // Bloons Spike Factory style: many patches along the road; patches may overlap and each one hits
     static let wireReach: CGFloat = 14     // how close a zombie must be to hit the wire
 
     private let world: SKNode
@@ -188,6 +189,19 @@ final class TowerManager {
     func place(_ type: TowerType, at point: CGPoint) -> Bool {
         guard isValidPlacement(at: point, type: type) else { return false }
 
+        addTower(type, at: point)
+        return true
+    }
+
+    func restoreTower(_ tower: GameCheckpoint.Tower, at point: CGPoint) {
+        addTower(tower.type, at: point)
+        let index = placed.count - 1
+        placed[index].levels = tower.levels
+        placed[index].priority = tower.priority
+        showTierPips(on: placed[index])
+    }
+
+    private func addTower(_ type: TowerType, at point: CGPoint) {
         let node = SKNode()
         node.name = "tower"
         node.position = point
@@ -214,6 +228,75 @@ final class TowerManager {
 
         world.addChild(node)
         placed.append(PlacedTower(type: type, node: node))
+    }
+
+    // MARK: - MH2D-31: Insta-abilities
+
+    /// A one-tap ability a few towers have. It costs money each use and then
+    /// has to recharge. Towers without one simply return nil.
+    struct Ability {
+        let name: String
+        let cost: Int
+        let cooldown: TimeInterval
+        let blurb: String
+    }
+
+    static func ability(for type: TowerType) -> Ability? {
+        switch type {
+        case .ice:       return Ability(name: "Flash Freeze", cost: 150, cooldown: 40, blurb: "Freezes every zombie for 3s")
+        case .grenadier: return Ability(name: "Barrage", cost: 200, cooldown: 50, blurb: "4 damage to every zombie")
+        case .tesla:     return Ability(name: "Surge", cost: 120, cooldown: 30, blurb: "3 damage to all in range")
+        default:         return nil
+        }
+    }
+
+    static let freezeDuration: TimeInterval = 3
+    static let barrageDamage = 4
+    static let surgeDamage = 3
+
+    /// Seconds until this tower's ability is ready (0 = ready).
+    func abilityCooldown(of tower: PlacedTower) -> TimeInterval {
+        abilityCooldowns[ObjectIdentifier(tower.node)] ?? 0
+    }
+
+    /// Fires the selected tower's ability if it has one, it is recharged, and
+    /// a wave is running with zombies on the map. The scene takes the money
+    /// only when this returns true.
+    func useAbilityOnSelected() -> Bool {
+        guard let tower = selected, let ability = TowerManager.ability(for: tower.type),
+              zombies.isWaveActive, abilityCooldown(of: tower) <= 0 else { return false }
+        let all = zombies.zombies
+        guard !all.isEmpty else { return false }   // nothing to hit: don't waste it
+
+        switch tower.type {
+        case .ice:
+            // Everything on the map stops. Bosses only crawl.
+            for i in all.indices {
+                let boss = all[i].type == .megaBoss
+                zombies.slow(at: i, duration: TowerManager.freezeDuration, factor: boss ? 0.25 : 0)
+                DamageEffects.showImpact(.frost, at: all[i].node.position, radius: 20, in: world)
+            }
+            DamageEffects.showImpact(.frost, at: tower.node.position, radius: 40, in: world)
+        case .grenadier:
+            // Highest index first so a kill never shifts a zombie not yet hit.
+            for i in all.indices.reversed() {
+                DamageEffects.showImpact(.explosive, at: all[i].node.position, radius: 26, in: world)
+                zombies.applyDamage(at: i, damage: TowerManager.barrageDamage, type: .explosive)
+            }
+        case .tesla:
+            let range = tower.spec.range
+            for i in all.indices.reversed() {
+                let p = all[i].node.position
+                guard hypot(p.x - tower.node.position.x, p.y - tower.node.position.y) <= range else { continue }
+                DamageEffects.streak(from: tower.node.position, to: p, color: DamageType.electric.effectColor,
+                                     width: 2, duration: 0.2, in: world)
+                DamageEffects.showImpact(.electric, at: p, radius: 0, in: world)
+                zombies.applyDamage(at: i, damage: TowerManager.surgeDamage, type: .electric)
+            }
+        default:
+            return false
+        }
+        abilityCooldowns[ObjectIdentifier(tower.node)] = ability.cooldown
         return true
     }
 
@@ -347,6 +430,7 @@ final class TowerManager {
         let soldKey = ObjectIdentifier(sold.node)
         fireTimers.removeValue(forKey: soldKey)
         aimDirections.removeValue(forKey: soldKey)
+        abilityCooldowns.removeValue(forKey: soldKey)
         // A sold barbed-wire tower takes its wire with it.
         wires.removeAll { wire in
             guard wire.owner == soldKey else { return false }
@@ -363,6 +447,10 @@ final class TowerManager {
     /// TEMP test shooter: each placed tower fires at the nearest zombie in
     /// range; the ice tower pulses a slow on everything in range.
     func updateFire(deltaTime: TimeInterval) {
+        for key in Array(abilityCooldowns.keys) {
+            let left = (abilityCooldowns[key] ?? 0) - deltaTime
+            abilityCooldowns[key] = left > 0 ? left : nil
+        }
         updateWires()
         zombies.prepareProgress()
         for tower in placed {
@@ -464,8 +552,24 @@ final class TowerManager {
                 let angle = atan2(hitPoint.y - origin.y, hitPoint.x - origin.x)
                 DamageEffects.showMuzzle(spec.damageType, at: origin, angle: angle, speed: spec.speed, in: world)
                 DamageEffects.streak(from: origin, to: hitPoint, color: .white, width: 1.5, duration: 0.12, in: world)
-                DamageEffects.showImpact(spec.damageType, at: hitPoint, radius: 0, in: world)
-                zombies.applyDamage(at: target.index, damage: spec.damage, type: spec.damageType)
+                DamageEffects.showImpact(spec.damageType, at: hitPoint, radius: spec.blastRadius, in: world)
+                if spec.blastRadius > 0 {
+                    // Shrapnel: the target takes full damage, zombies nearby take half (at least 1).
+                    // Highest index first so a kill never shifts a zombie not yet hit.
+                    let splash = max(1, spec.damage / 2)
+                    for i in all.indices.reversed() {
+                        if i == target.index {
+                            zombies.applyDamage(at: i, damage: spec.damage, type: spec.damageType)
+                        } else {
+                            let p = all[i].node.position
+                            if hypot(p.x - hitPoint.x, p.y - hitPoint.y) <= spec.blastRadius + all[i].hurtbox.radius {
+                                zombies.applyDamage(at: i, damage: splash, type: spec.damageType)
+                            }
+                        }
+                    }
+                } else {
+                    zombies.applyDamage(at: target.index, damage: spec.damage, type: spec.damageType)
+                }
             } else {
                 projectiles.fire(from: tower.node.position, at: all[target.index], spec: spec)
             }
@@ -548,10 +652,11 @@ final class TowerManager {
     /// furthest along the route and not too close to other wire. Returns
     /// false if this tower already has its patches out or there is no room.
     private func placeWire(for tower: PlacedTower, spec: ProjectileSpec) -> Bool {
+        guard zombies.isWaveActive else { return false }   // only lays wire while a wave is running
         let owner = ObjectIdentifier(tower.node)
         guard wires.filter({ $0.owner == owner }).count < TowerManager.wiresPerTower else { return false }
 
-        var best: (point: CGPoint, angle: CGFloat)?
+        var candidates: [(point: CGPoint, angle: CGFloat)] = []
         for points in path.lanes where points.count >= 2 {
         for i in 0..<(points.count - 1) {
             let a = points[i]
@@ -563,12 +668,12 @@ final class TowerManager {
                 let t = min(1, CGFloat(s) * 6 / length)
                 let p = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
                 guard hypot(p.x - tower.node.position.x, p.y - tower.node.position.y) <= spec.range else { continue }
-                guard !wires.contains(where: { hypot(p.x - $0.position.x, p.y - $0.position.y) < TowerManager.wireSpacing }) else { continue }
-                best = (p, atan2(b.y - a.y, b.x - a.x)) // later points win = further along the route
+                candidates.append((p, atan2(b.y - a.y, b.x - a.x)))
             }
         }
         }
-        guard let spot = best else { return false }
+        // Like the Spike Factory: a random spot on the road in range. Patches can overlap, and each one hits.
+        guard let spot = candidates.randomElement() else { return false }
 
         // Zig-zag coil across the road: a thick dark outline with a bright
         // metal wire on top and spiky barbs, so it stands out on the dirt.

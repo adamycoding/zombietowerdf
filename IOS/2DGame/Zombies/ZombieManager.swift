@@ -634,6 +634,12 @@ final class ZombieManager {
     /// Waves are started by the player (the Next Wave button). False while waiting for that tap.
     private(set) var isWaveActive = false
 
+    func restoreCheckpoint(wave: Int, victory: Bool) {
+        currentWave = wave
+        isEndless = wave > totalWaves
+        hasAnnouncedWaveCompletion = victory
+    }
+
     /// Starts spawning the current wave. Does nothing if a wave is already running.
     func startWave() {
         guard !isWaveActive else { return }

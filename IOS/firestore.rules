@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /playerSaves/{uid}/maps/{map}/devices/{device} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasAll(['payload', 'savedAt'])
+        && request.resource.data.keys().hasOnly(['payload', 'savedAt'])
+        && request.resource.data.payload is bytes
+        && request.resource.data.payload.size() <= 65536
+        && request.resource.data.savedAt is timestamp;
+    }
+  }
+}
