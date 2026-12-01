@@ -22,8 +22,12 @@ enum ZombieType: CaseIterable {
         case .brute: return "Brute"
         }
     }
-    /// Hit points.
+    /// Hit points (MH2D-110: remote config can override the built-in number).
     var health: Int {
+        RemoteBalance.shared.zombieValue(self, "health").map { Int($0) } ?? defaultHealth
+    }
+
+    private var defaultHealth: Int {
         switch self {
         case .normal: return ZombieManager.normalHealth
         case .megaBoss: return 50
@@ -40,8 +44,12 @@ enum ZombieType: CaseIterable {
         case .brute: return 20
         }
     }
-    /// Walking speed compared with a normal zombie.
+    /// Walking speed compared with a normal zombie (MH2D-110: remote config can override it).
     var speedFactor: CGFloat {
+        RemoteBalance.shared.zombieValue(self, "speed").map { CGFloat($0) } ?? defaultSpeedFactor
+    }
+
+    private var defaultSpeedFactor: CGFloat {
         switch self {
         case .normal: return 1
         case .megaBoss: return 0.5

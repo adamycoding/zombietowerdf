@@ -24,7 +24,12 @@ enum TowerType: String, CaseIterable, Codable {
         }
     }
 
+    /// MH2D-110: remote config can override the built-in price (see defaultCost).
     var cost: Int {
+        RemoteBalance.shared.towerValue(self, "cost").map { Int($0) } ?? defaultCost
+    }
+
+    private var defaultCost: Int {
         switch self {
         case .soldier: return 100
         case .gunner: return 150

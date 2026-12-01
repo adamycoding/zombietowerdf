@@ -7,12 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A604681D31FF4C56873139C5 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = A604681D31FF4C56873139C6 /* FirebaseCrashlytics */; };
-		A604681D31FF4C56873139C3 /* FirebaseAnalyticsCore in Frameworks */ = {isa = PBXBuildFile; productRef = A604681D31FF4C56873139C4 /* FirebaseAnalyticsCore */; };
 		A604681D31FF4C56873139C1 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = A604681D31FF4C56873139C2 /* FirebaseFirestore */; };
+		A604681D31FF4C56873139C3 /* FirebaseAnalyticsCore in Frameworks */ = {isa = PBXBuildFile; productRef = A604681D31FF4C56873139C4 /* FirebaseAnalyticsCore */; };
+		A604681D31FF4C56873139C5 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = A604681D31FF4C56873139C6 /* FirebaseCrashlytics */; };
 		E5E0220430AAAB600089E0A0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = E5E0220330AAAB600089E0A0 /* FirebaseAuth */; };
 		E5E0220B30AAB0F30089E0A0 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = E5E0220A30AAB0F30089E0A0 /* GoogleSignIn */; };
 		E5E0220D30AAB0F30089E0A0 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = E5E0220C30AAB0F30089E0A0 /* GoogleSignInSwift */; };
+		E5E083E930BEA51A00954BE4 /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = E5E083E830BEA51A00954BE4 /* FirebaseRemoteConfig */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -47,6 +48,7 @@
 				E5E0220D30AAB0F30089E0A0 /* GoogleSignInSwift in Frameworks */,
 				E5E0220430AAAB600089E0A0 /* FirebaseAuth in Frameworks */,
 				A604681D31FF4C56873139C1 /* FirebaseFirestore in Frameworks */,
+				E5E083E930BEA51A00954BE4 /* FirebaseRemoteConfig in Frameworks */,
 				A604681D31FF4C56873139C3 /* FirebaseAnalyticsCore in Frameworks */,
 				A604681D31FF4C56873139C5 /* FirebaseCrashlytics in Frameworks */,
 				E5E0220B30AAB0F30089E0A0 /* GoogleSignIn in Frameworks */,
@@ -59,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				66D3E0F7306D5C9E00EBBF03 /* 2DGame */,
+				E5E083E730BEA51A00954BE4 /* Frameworks */,
 				66D3E0F6306D5C9E00EBBF03 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -69,6 +72,13 @@
 				66D3E0F5306D5C9E00EBBF03 /* 2DGame.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		E5E083E730BEA51A00954BE4 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -96,6 +106,7 @@
 				A604681D31FF4C56873139C6 /* FirebaseCrashlytics */,
 				E5E0220A30AAB0F30089E0A0 /* GoogleSignIn */,
 				E5E0220C30AAB0F30089E0A0 /* GoogleSignInSwift */,
+				E5E083E830BEA51A00954BE4 /* FirebaseRemoteConfig */,
 			);
 			productName = 2DGame;
 			productReference = 66D3E0F5306D5C9E00EBBF03 /* 2DGame.app */;
@@ -151,9 +162,6 @@
 		A604681D31FF4C56873139C7 /* Upload Crashlytics dSYMs */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
 			inputPaths = (
 				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}",
 				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${PRODUCT_NAME}",
@@ -162,11 +170,11 @@
 				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 			);
 			name = "Upload Crashlytics dSYMs";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n";
+			shellScript = (
+				"\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"",
+				"",
+			);
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -415,20 +423,20 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A604681D31FF4C56873139C6 /* FirebaseCrashlytics */ = {
+		A604681D31FF4C56873139C2 /* FirebaseFirestore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E5E0220230AAAB600089E0A0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseCrashlytics;
+			productName = FirebaseFirestore;
 		};
 		A604681D31FF4C56873139C4 /* FirebaseAnalyticsCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E5E0220230AAAB600089E0A0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAnalyticsCore;
 		};
-		A604681D31FF4C56873139C2 /* FirebaseFirestore */ = {
+		A604681D31FF4C56873139C6 /* FirebaseCrashlytics */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E5E0220230AAAB600089E0A0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseFirestore;
+			productName = FirebaseCrashlytics;
 		};
 		E5E0220330AAAB600089E0A0 /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -444,6 +452,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E5E0220930AAB0F30089E0A0 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
 			productName = GoogleSignInSwift;
+		};
+		E5E083E830BEA51A00954BE4 /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E5E0220230AAAB600089E0A0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
