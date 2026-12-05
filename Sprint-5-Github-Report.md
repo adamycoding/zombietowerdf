@@ -11,7 +11,7 @@
 
 | PR title | PR link | Author | Reviewers | Merge date |
 |---|---|---|---|---|
-| Adam’s gameplay changes for waves, enemy types, and tower upgrades | [#18](https://github.com/adamycoding/zombietowerdf/pull/18) | `jonathynrusso` | No submitted reviews | 2026-11-03 |
+| Adam’s gameplay changes for waves, enemy types, and tower upgrades | [#18](https://github.com/adamycoding/zombietowerdf/pull/18) | `jonathynrusso` | `adamycoding` | 2026-11-03 |
 | Boss intervals waves | [#20](https://github.com/adamycoding/zombietowerdf/pull/20) | `adamycoding` | `jonathynrusso` | 2026-11-12 |
 | Remote config | [#23](https://github.com/adamycoding/zombietowerdf/pull/23) | `jonathynrusso` | `adamycoding` | 2026-12-01 |
 
